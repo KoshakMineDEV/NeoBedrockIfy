@@ -1,5 +1,5 @@
-# BedrockIfy
-BedrockIfy is a fabric Minecraft Mod that implements some useful Minecraft Bedrock Edition features into Minecraft Java Edition.
+# NeoBedrockIfy
+NeoBedrockIfy is a NeoForge port of Bedrockify Minecraft Mod that implements some useful Minecraft Bedrock Edition features into Minecraft Java Edition.
 
 ## Features
 - Bedrock-like loading screens with helpful tips.

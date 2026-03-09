@@ -1,24 +1,24 @@
 package me.juancarloscp52.bedrockify.client.features.paperDoll;
 
+import com.mojang.blaze3d.platform.Lighting;
 import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.vertex.PoseStack;
 import me.juancarloscp52.bedrockify.client.BedrockifyClient;
 import me.juancarloscp52.bedrockify.client.BedrockifyClientSettings;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.network.ClientPlayerEntity;
-import net.minecraft.client.render.DiffuseLighting;
-import net.minecraft.client.render.VertexConsumerProvider;
-import net.minecraft.client.render.entity.EntityRenderDispatcher;
-import net.minecraft.client.util.math.MatrixStack;
-import net.minecraft.entity.EntityPose;
-import net.minecraft.util.math.MathHelper;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.Pose;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 import java.util.Arrays;
 
 public class PaperDoll {
-    private final MinecraftClient client;
+    private final Minecraft client;
     private final int size = 20;
     private int posY = 60;
     private long lastTimeShown = 0;
@@ -26,21 +26,21 @@ public class PaperDoll {
     /**
      * Uses in method <code>drawPaperDoll</code>; the custom shading vectors.
      *
-     * @see net.minecraft.client.render.DiffuseLighting#disableGuiDepthLighting
+     * @see com.mojang.blaze3d.platform.Lighting#setupForFlatItems
      * @see RenderSystem#setupGuiFlatDiffuseLighting
      */
     private static final Vector3f FLAT_LIT_VEC1 = (new Vector3f(0.2F, 0.5F, -0.7F)).normalize();
     private static final Vector3f FLAT_LIT_VEC2 = (new Vector3f(-0.2F, 0.5F, 0.7F)).normalize();
-    public PaperDoll(MinecraftClient client) {
+    public PaperDoll(Minecraft client) {
         this.client = client;
     }
 
-    private static final boolean supportsCrawling = Arrays.stream(EntityPose.values()).anyMatch(pose -> pose.name().equals("CRAWLING"));
+    private static final boolean supportsCrawling = Arrays.stream(Pose.values()).anyMatch(pose -> pose.name().equals("CRAWLING"));
     /**
      * Render the player at the top left of the screen.
      * The player will be rendered only when the player is not riding another entity, and it is sneaking, running, using elytra, using an item, underwater, or using a shield.
      */
-    public void renderPaperDoll(DrawContext drawContext) {
+    public void renderPaperDoll(GuiGraphics drawContext) {
         settings = BedrockifyClient.getInstance().settings;
         if (!settings.isShowPaperDollEnabled())
             return;
@@ -59,11 +59,11 @@ public class PaperDoll {
 
         if (client.player != null) {
             //If the player does an action that must show the player entity gui, set the counter to the current time.
-            if (client.player.isSneaking() || client.player.isSubmergedInWater() || client.player.getPose().equals(EntityPose.SWIMMING) || client.player.isSprinting() || client.player.getAbilities().flying || client.player.isFallFlying() || client.player.isBlocking() || client.player.isUsingItem() || (supportsCrawling && client.player.getPose() == EntityPose.valueOf("CRAWLING")))
+            if (client.player.isShiftKeyDown() || client.player.isUnderWater() || client.player.getPose().equals(Pose.SWIMMING) || client.player.isSprinting() || client.player.getAbilities().flying || client.player.isFallFlying() || client.player.isBlocking() || client.player.isUsingItem() || (supportsCrawling && client.player.getPose() == Pose.valueOf("CRAWLING")))
                 lastTimeShown = System.currentTimeMillis();
 
             // If the difference between the current game ticks and showTicks is less than 100 ticks, draw the player entity.
-            if ((!client.player.isRiding() && !client.player.isSleeping() && System.currentTimeMillis() - lastTimeShown < 2000))
+            if ((!client.player.isHandsBusy() && !client.player.isSleeping() && System.currentTimeMillis() - lastTimeShown < 2000))
                 drawPaperDoll(drawContext);
         }
     }
@@ -71,18 +71,18 @@ public class PaperDoll {
     /**
      * Draw the player entity in the specified position on screen.
      */
-    private void drawPaperDoll(DrawContext drawContext) {
-        ClientPlayerEntity player = client.player;
+    private void drawPaperDoll(GuiGraphics drawContext) {
+        LocalPlayer player = client.player;
         if (player == null)
             return;
 
-        MatrixStack matrixStack = drawContext.getMatrices();
-        matrixStack.push();
+        PoseStack matrixStack = drawContext.pose();
+        matrixStack.pushPose();
 
         int renderPosY = posY;
         // If the player is elytra flying, the entity must be manually centered depending on the pitch.
         if (player.isFallFlying())
-            renderPosY = posY - MathHelper.ceil(size * 2 * toMaxAngleRatio(player.getPitch()));
+            renderPosY = posY - Mth.ceil(size * 2 * toMaxAngleRatio(player.getXRot()));
         // If the player is swimming, the entity must also be centered in the Y axis.
         else if (player.isSwimming()) {
             renderPosY = posY - size;
@@ -94,44 +94,44 @@ public class PaperDoll {
         matrixStack.translate(posX + safeArea, renderPosY + safeArea, 0);
         matrixStack.scale((float) size, (float) size, -(float) size);
         Quaternionf quaternion = new Quaternionf().rotateZ((float)Math.PI);
-        matrixStack.multiply(quaternion);
+        matrixStack.mulPose(quaternion);
 
         // Store previous entity rotations.
-        float bodyYaw = player.bodyYaw;
-        float yaw = player.getYaw();
-        float headYaw = player.headYaw;
+        float bodyYaw = player.yBodyRot;
+        float yaw = player.getYRot();
+        float headYaw = player.yHeadRot;
 
 
         // Set the entity desired rotation for drawing.
         float angle = 145;
         if (player.isFallFlying() || player.isBlocking()) {
-            player.headYaw = angle;
+            player.yHeadRot = angle;
         } else {
-            player.setYaw(headYaw - bodyYaw + angle);
-            player.headYaw = player.getYaw();
+            player.setYRot(headYaw - bodyYaw + angle);
+            player.yHeadRot = player.getYRot();
         }
-        player.bodyYaw = angle;
+        player.yBodyRot = angle;
 
         // Set up shading.
         RenderSystem.setupGuiFlatDiffuseLighting(FLAT_LIT_VEC1, FLAT_LIT_VEC2);
 
         // Draw the entity.
-        EntityRenderDispatcher entityRenderDispatcher = MinecraftClient.getInstance().getEntityRenderDispatcher();
-        entityRenderDispatcher.setRenderShadows(false);
-        VertexConsumerProvider.Immediate immediate = MinecraftClient.getInstance().getBufferBuilders().getEntityVertexConsumers();
+        EntityRenderDispatcher entityRenderDispatcher = Minecraft.getInstance().getEntityRenderDispatcher();
+        entityRenderDispatcher.setRenderShadow(false);
+        MultiBufferSource.BufferSource immediate = Minecraft.getInstance().renderBuffers().bufferSource();
         RenderSystem.runAsFancy(() -> entityRenderDispatcher.render(player, 0, 0, 0, 0.0F, 1.0F, matrixStack, immediate, 0xF000F0));
-        immediate.draw();
-        entityRenderDispatcher.setRenderShadows(true);
+        immediate.endBatch();
+        entityRenderDispatcher.setRenderShadow(true);
 
         // Restore previous entity rotations.
-        player.bodyYaw = bodyYaw;
-        player.setYaw(yaw);
-        player.headYaw = headYaw;
+        player.yBodyRot = bodyYaw;
+        player.setYRot(yaw);
+        player.yHeadRot = headYaw;
 
-        matrixStack.pop();
+        matrixStack.popPose();
 
         // Restore shading.
-        DiffuseLighting.enableGuiDepthLighting();
+        Lighting.setupFor3DItems();
     }
 
     private float toMaxAngleRatio(float angle) {

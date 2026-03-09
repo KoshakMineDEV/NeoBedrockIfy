@@ -1,6 +1,7 @@
 package me.juancarloscp52.bedrockify.client;
 
 import com.google.gson.Gson;
+import com.mojang.blaze3d.platform.InputConstants;
 import me.juancarloscp52.bedrockify.Bedrockify;
 import me.juancarloscp52.bedrockify.client.features.bedrockShading.BedrockBlockShading;
 import me.juancarloscp52.bedrockify.client.features.bedrockShading.BedrockSunGlareShading;
@@ -28,11 +29,10 @@ import net.fabricmc.fabric.api.client.rendering.v1.EntityModelLayerRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
 import net.fabricmc.fabric.api.resource.ResourceManagerHelper;
 import net.fabricmc.loader.api.FabricLoader;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.option.KeyBinding;
-import net.minecraft.client.util.InputUtil;
-import net.minecraft.network.packet.c2s.play.ClientCommandC2SPacket;
-import net.minecraft.resource.ResourceType;
+import net.minecraft.client.KeyMapping;
+import net.minecraft.client.Minecraft;
+import net.minecraft.network.protocol.game.ServerboundPlayerCommandPacket;
+import net.minecraft.server.packs.PackType;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.lwjgl.glfw.GLFW;
@@ -57,7 +57,7 @@ public class BedrockifyClient implements ClientModInitializer {
     public HudOpacity hudOpacity;
     public long deltaTime = 0;
     private int timeFlying = 0;
-    private static KeyBinding keyBinding;
+    private static KeyMapping keyBinding;
 
     public BedrockifyClientSettings settings;
 
@@ -69,15 +69,15 @@ public class BedrockifyClient implements ClientModInitializer {
         instance = this;
         loadSettings();
         LOGGER.info("Initializing BedrockIfy Client.");
-        overlay = new Overlay((MinecraftClient.getInstance()));
-        reachAroundPlacement = new ReachAroundPlacement(MinecraftClient.getInstance());
+        overlay = new Overlay((Minecraft.getInstance()));
+        reachAroundPlacement = new ReachAroundPlacement(Minecraft.getInstance());
         heldItemTooltips = new HeldItemTooltips();
         settingsGUI=new SettingsGUI();
         worldColorNoiseSampler = new WorldColorNoiseSampler();
         bedrockBlockShading = new BedrockBlockShading();
         bedrockSunGlareShading = new BedrockSunGlareShading();
         hudOpacity = new HudOpacity();
-        keyBinding = KeyBindingHelper.registerKeyBinding(new KeyBinding("bedrockIfy.key.settings", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_B, "BedrockIfy"));
+        keyBinding = KeyBindingHelper.registerKeyBinding(new KeyMapping("bedrockIfy.key.settings", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_B, "BedrockIfy"));
 
         // Register 3D Bobber Entity.
         EntityModelLayerRegistry.registerModelLayer(FishingBobber3DModel.MODEL_LAYER, FishingBobber3DModel::generateModel);
@@ -99,41 +99,35 @@ public class BedrockifyClient implements ClientModInitializer {
             });
         }
 
-        // Register sheared sheep texture dynamically.
-        if (!FabricLoader.getInstance().isModLoaded("optifabric")) {
-            ResourceManagerHelper.get(ResourceType.CLIENT_RESOURCES).registerReloadListener(new SheepSkinResource());
-        }
+        ClientPlayNetworking.registerGlobalReceiver(Bedrockify.EAT_PARTICLE_PAYLOAD.type(), new EatParticlePayload.EatParticleHandler());
 
-
-        ClientPlayNetworking.registerGlobalReceiver(Bedrockify.EAT_PARTICLE_PAYLOAD.getId(), new EatParticlePayload.EatParticleHandler());
-
-        ClientPlayNetworking.registerGlobalReceiver(Bedrockify.CAULDRON_PARTICLE_PAYLOAD.getId(), new CauldronParticlePayload.CauldronParticleHandler());
+        ClientPlayNetworking.registerGlobalReceiver(Bedrockify.CAULDRON_PARTICLE_PAYLOAD.type(), new CauldronParticlePayload.CauldronParticleHandler());
 
         HudRenderCallback.EVENT.register((drawContext, tickDelta) -> BedrockifyClient.getInstance().overlay.renderOverlay(drawContext));
         ClientTickEvents.END_CLIENT_TICK.register(client-> {
-            while (keyBinding.wasPressed()){
-                client.setScreen(settingsGUI.getConfigScreen(client.currentScreen));
+            while (keyBinding.consumeClick()){
+                client.setScreen(settingsGUI.getConfigScreen(client.screen));
             }
             hudOpacity.tick();
-            bedrockSunGlareShading.tick(client.getRenderTickCounter().getTickDelta(true));
+            bedrockSunGlareShading.tick(client.getTimer().getGameTimeDeltaPartialTick(true));
 
             // Stop flying drift
             if(settings.disableFlyingMomentum && null != client.player && client.player.getAbilities().flying){
-                if(!(client.options.leftKey.isPressed() || client.options.backKey.isPressed() ||client.options.rightKey.isPressed() ||client.options.forwardKey.isPressed())){
-                    client.player.setVelocity(0,client.player.getVelocity().getY(),0);
+                if(!(client.options.keyLeft.isDown() || client.options.keyDown.isDown() ||client.options.keyRight.isDown() ||client.options.keyUp.isDown())){
+                    client.player.setDeltaMovement(0,client.player.getDeltaMovement().y(),0);
                 }
-                if(!(client.options.sneakKey.isPressed()|| client.options.jumpKey.isPressed())){
-                    client.player.setVelocity(client.player.getVelocity().getX(), 0,client.player.getVelocity().getZ());
+                if(!(client.options.keyShift.isDown()|| client.options.keyJump.isDown())){
+                    client.player.setDeltaMovement(client.player.getDeltaMovement().x(), 0,client.player.getDeltaMovement().z());
 
                 }
             }
 
             // Stop elytra flying by pressing space
-            if(null != client.player && settings.elytraStop && client.player.isFallFlying() && timeFlying > 10 && client.options.jumpKey.isPressed()){
+            if(null != client.player && settings.elytraStop && client.player.isFallFlying() && timeFlying > 10 && client.options.keyJump.isDown()){
                 client.player.stopFallFlying();
-                client.player.networkHandler.sendPacket(new ClientCommandC2SPacket(client.player, ClientCommandC2SPacket.Mode.START_FALL_FLYING));
+                client.player.connection.send(new ServerboundPlayerCommandPacket(client.player, ServerboundPlayerCommandPacket.Action.START_FALL_FLYING));
             }
-            if(null != client.player && client.player.isFallFlying() && !client.options.jumpKey.isPressed())
+            if(null != client.player && client.player.isFallFlying() && !client.options.keyJump.isDown())
                 timeFlying++;
             else
                 timeFlying = 0;

@@ -3,34 +3,34 @@ package me.juancarloscp52.bedrockify.mixin.client.features.useAnimations;
 import me.juancarloscp52.bedrockify.client.features.useAnimations.AnimationsHelper;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.network.ClientPlayNetworkHandler;
-import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.entity.player.PlayerInventory;
-import net.minecraft.item.ItemStack;
-import net.minecraft.network.packet.s2c.play.InventoryS2CPacket;
-import net.minecraft.network.packet.s2c.play.ScreenHandlerSlotUpdateS2CPacket;
-import net.minecraft.screen.PlayerScreenHandler;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientPacketListener;
+import net.minecraft.network.protocol.game.ClientboundContainerSetContentPacket;
+import net.minecraft.network.protocol.game.ClientboundContainerSetSlotPacket;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.inventory.InventoryMenu;
+import net.minecraft.world.item.ItemStack;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Environment(EnvType.CLIENT)
-@Mixin(ClientPlayNetworkHandler.class)
+@Mixin(ClientPacketListener.class)
 public abstract class ClientPlayNetworkHandlerMixin {
 
     /**
      * Animate always by receiving S2C packet.<br>
      * Original method prevents the bobbing animation when decrementing and damaging.
      *
-     * @see ClientPlayNetworkHandler#onScreenHandlerSlotUpdate
+     * @see ClientPacketListener#handleContainerSetSlot
      */
     @Inject(method = "onScreenHandlerSlotUpdate", at = @At("RETURN"))
-    private void bedrockify$animateAlwaysSlotUpdate(ScreenHandlerSlotUpdateS2CPacket packet, CallbackInfo ci) {
-        final ItemStack itemStack = packet.getStack();
+    private void bedrockify$animateAlwaysSlotUpdate(ClientboundContainerSetSlotPacket packet, CallbackInfo ci) {
+        final ItemStack itemStack = packet.getItem();
         final int slotIdx = packet.getSlot();
-        if (packet.getSyncId() != 0 && !PlayerScreenHandler.isInHotbar(slotIdx) || itemStack == null) {
+        if (packet.getContainerId() != 0 && !InventoryMenu.isHotbarSlot(slotIdx) || itemStack == null) {
             return;
         }
 
@@ -39,22 +39,22 @@ public abstract class ClientPlayNetworkHandlerMixin {
 
     /**
      * Animate always by receiving S2C packet.<br>
-     * This handles a packet that could not be caught by {@link ClientPlayNetworkHandler#onScreenHandlerSlotUpdate}.
+     * This handles a packet that could not be caught by {@link ClientPacketListener#handleContainerSetSlot}.
      *
-     * @see ClientPlayNetworkHandler#onInventory
+     * @see ClientPacketListener#handleContainerContent
      */
     @Inject(method = "onInventory", at = @At("RETURN"))
-    private void bedrockify$animateAlwaysInventory(InventoryS2CPacket packet, CallbackInfo ci) {
-        final PlayerEntity player = MinecraftClient.getInstance().player;
-        if (packet.getSyncId() != 0 || player == null) {
+    private void bedrockify$animateAlwaysInventory(ClientboundContainerSetContentPacket packet, CallbackInfo ci) {
+        final Player player = Minecraft.getInstance().player;
+        if (packet.getContainerId() != 0 || player == null) {
             return;
         }
 
         final int target = AnimationsHelper.consumeChangedSlot();
-        if (!PlayerInventory.isValidHotbarIndex(target) && target != PlayerInventory.OFF_HAND_SLOT) {
+        if (!Inventory.isHotbarSlot(target) && target != Inventory.SLOT_OFFHAND) {
             return;
         }
 
-        AnimationsHelper.doBobbingAnimation(player.getInventory().getStack(target));
+        AnimationsHelper.doBobbingAnimation(player.getInventory().getItem(target));
     }
 }

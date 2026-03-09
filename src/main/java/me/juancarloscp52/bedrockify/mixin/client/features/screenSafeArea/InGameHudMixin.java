@@ -7,18 +7,18 @@ import me.juancarloscp52.bedrockify.client.BedrockifyClient;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import net.fabricmc.loader.api.FabricLoader;
-import net.minecraft.client.font.TextRenderer;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.hud.InGameHud;
-import net.minecraft.util.Identifier;
-import net.minecraft.util.math.ColorHelper;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.Gui;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.FastColor;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.*;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Environment(EnvType.CLIENT)
-@Mixin(InGameHud.class)
+@Mixin(Gui.class)
 public abstract class InGameHudMixin {
     @Unique
     private int screenBorder;
@@ -35,11 +35,11 @@ public abstract class InGameHudMixin {
      * Render the item Hotbar applying the screen border distance and transparency.
      */
     @WrapOperation(method = "renderHotbar", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/DrawContext;drawGuiTexture(Lnet/minecraft/util/Identifier;IIII)V"))
-    private void drawTextureHotbar(DrawContext drawContext, Identifier texture, int x, int y, int width, int height, Operation<Void> original) {
-        if(texture.equals(Identifier.ofVanilla("hud/hotbar_selection"))){
+    private void drawTextureHotbar(GuiGraphics drawContext, ResourceLocation texture, int x, int y, int width, int height, Operation<Void> original) {
+        if(texture.equals(ResourceLocation.withDefaultNamespace("hud/hotbar_selection"))){
             original.call(drawContext, texture, x, y - screenBorder, width, height);
             if(BedrockifyClient.getInstance().settings.hotBarOverhang)
-                drawContext.fill(x,y + height - screenBorder,x+width,y+height+1 - screenBorder, ColorHelper.Argb.getArgb(255,0,0,0));
+                drawContext.fill(x,y + height - screenBorder,x+width,y+height+1 - screenBorder, FastColor.ARGB32.color(255,0,0,0));
         }else{
             RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, BedrockifyClient.getInstance().hudOpacity.getHudOpacity(true));
             RenderSystem.enableBlend();
@@ -49,7 +49,7 @@ public abstract class InGameHudMixin {
         }
     }
     @WrapOperation(method = "renderHotbar", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/DrawContext;drawGuiTexture(Lnet/minecraft/util/Identifier;IIIIIIII)V"))
-    private void drawTextureHotbar(DrawContext drawContext, Identifier texture, int i, int j, int k, int l, int x, int y, int width, int height, Operation<Void> original) {
+    private void drawTextureHotbar(GuiGraphics drawContext, ResourceLocation texture, int i, int j, int k, int l, int x, int y, int width, int height, Operation<Void> original) {
         if((width ==29 && height == 24) || width == 182){
             RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, BedrockifyClient.getInstance().hudOpacity.getHudOpacity(true));
             original.call(drawContext, texture, i, j, k, l, x, y - screenBorder, width, height);
@@ -85,7 +85,7 @@ public abstract class InGameHudMixin {
      * Apply screen border offset to experience bar text.
      */
     @WrapOperation(method = "renderExperienceLevel", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/DrawContext;drawText(Lnet/minecraft/client/font/TextRenderer;Ljava/lang/String;IIIZ)I"))
-    private int drawExperienceBar(DrawContext drawContext, TextRenderer textRenderer, String text, int x, int y, int color, boolean shadow, Operation<Integer> original) {
+    private int drawExperienceBar(GuiGraphics drawContext, Font textRenderer, String text, int x, int y, int color, boolean shadow, Operation<Integer> original) {
         int alpha = (int) Math.ceil(BedrockifyClient.getInstance().hudOpacity.getHudOpacity(false)*255);
 
         if(!BedrockifyClient.getInstance().settings.isExpTextStyle()){
@@ -94,7 +94,7 @@ public abstract class InGameHudMixin {
 
         if(color == 0)
             return 0;
-        return drawContext.drawTextWithShadow(textRenderer, text, x, y-screenBorder-3, ColorHelper.Argb.getArgb(alpha,127, 252, 32));
+        return drawContext.drawString(textRenderer, text, x, y-screenBorder-3, FastColor.ARGB32.color(alpha,127, 252, 32));
     }
 
     /**

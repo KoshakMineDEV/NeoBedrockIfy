@@ -4,10 +4,10 @@ import com.google.common.collect.Maps;
 import me.juancarloscp52.bedrockify.Bedrockify;
 import me.juancarloscp52.bedrockify.client.BedrockifyClient;
 import net.fabricmc.loader.api.FabricLoader;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.render.Camera;
-import net.minecraft.util.Util;
-import net.minecraft.util.math.MathHelper;
+import net.minecraft.Util;
+import net.minecraft.client.Camera;
+import net.minecraft.client.Minecraft;
+import net.minecraft.util.Mth;
 import org.jetbrains.annotations.NotNull;
 import org.joml.Math;
 import org.joml.Vector3f;
@@ -38,12 +38,12 @@ public final class BedrockSunGlareShading {
     private float sunAngleDiff;
     private float sunRadiusDelta;
     private final Vector3f sunVector3f;
-    private final MinecraftClient client;
+    private final Minecraft client;
 
     public BedrockSunGlareShading() {
         onSunlightIntensityChanged();
         this.sunVector3f = new Vector3f();
-        this.client = MinecraftClient.getInstance();
+        this.client = Minecraft.getInstance();
     }
 
     /**
@@ -203,7 +203,7 @@ public final class BedrockSunGlareShading {
             return;
         }
 
-        if (this.client == null || this.client.world == null) {
+        if (this.client == null || this.client.level == null) {
             return;
         }
 
@@ -211,7 +211,7 @@ public final class BedrockSunGlareShading {
             return;
         }
 
-        final float skyAngleRadian = (float) (this.client.world.getSkyAngle(tickDelta) * 2f * Math.PI);
+        final float skyAngleRadian = (float) (this.client.level.getTimeOfDay(tickDelta) * 2f * Math.PI);
         this.sunVector3f.set(new Vector3f(-Math.sin(skyAngleRadian), Math.cos(skyAngleRadian), 0).normalize());
     }
 
@@ -226,7 +226,7 @@ public final class BedrockSunGlareShading {
         final float clampMax = 1f;
         final float clampMin = 0f;
 
-        if (this.client == null || this.client.world == null || this.client.gameRenderer == null || !this.shouldApplyShading()) {
+        if (this.client == null || this.client.level == null || this.client.gameRenderer == null || !this.shouldApplyShading()) {
             this.sunAngleDiff = clampMax;
             return;
         }
@@ -236,18 +236,18 @@ public final class BedrockSunGlareShading {
         }
 
         final float sunSetRiseFactor = (this.sunVector3f.y < 0) ? this.sunVector3f.y * -5f : 0;
-        final Camera camera = this.client.gameRenderer.getCamera();
-        final Vector3f cameraVec3f = new Vector3f(0, 0, -1).rotate(camera.getRotation()).normalize();
+        final Camera camera = this.client.gameRenderer.getMainCamera();
+        final Vector3f cameraVec3f = new Vector3f(0, 0, -1).rotate(camera.rotation()).normalize();
 
         this.sunAngleDiff = Math.clamp(clampMin, clampMax, (Math.safeAcos(cameraVec3f.dot(this.sunVector3f)) - 0.15f) * 2.f + sunSetRiseFactor);
     }
 
     public void updateSunRadiusDelta(float tickDelta){
-        if(MinecraftClient.getInstance().world == null)
+        if(Minecraft.getInstance().level == null)
             return;
 
-        final float rainGradient = MinecraftClient.getInstance().world.getRainGradient(tickDelta);
-        if (MathHelper.approximatelyEquals(rainGradient, 1f) || !this.shouldApplyShading()) {
+        final float rainGradient = Minecraft.getInstance().level.getRainLevel(tickDelta);
+        if (Mth.equal(rainGradient, 1f) || !this.shouldApplyShading()) {
             this.sunRadiusDelta = 1f;
             return;
         }
@@ -269,6 +269,6 @@ public final class BedrockSunGlareShading {
     }
 
     public void onSunlightIntensityChanged() {
-        this.skyAttenuation = MathHelper.clampedLerp(1f, 0.60f, BedrockifyClient.getInstance().settings.sunlightIntensity / 100f);
+        this.skyAttenuation = Mth.clampedLerp(1f, 0.60f, BedrockifyClient.getInstance().settings.sunlightIntensity / 100f);
     }
 }

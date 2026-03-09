@@ -2,20 +2,21 @@ package me.juancarloscp52.bedrockify.client.features.sheepColors;
 
 import me.juancarloscp52.bedrockify.Bedrockify;
 import me.juancarloscp52.bedrockify.client.BedrockifyClient;
-import net.fabricmc.fabric.api.resource.SimpleSynchronousResourceReloadListener;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.texture.NativeImage;
-import net.minecraft.client.texture.NativeImageBackedTexture;
-import net.minecraft.resource.ResourceManager;
-import net.minecraft.util.Identifier;
-import net.minecraft.util.math.MathHelper;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.packs.resources.ResourceManager;
+import net.minecraft.server.packs.resources.SimplePreparableReloadListener;
+import net.minecraft.util.Mth;
+import com.mojang.blaze3d.platform.NativeImage;
+import net.minecraft.util.profiling.ProfilerFiller;
 
 import java.io.InputStream;
 
-public class SheepSkinResource implements SimpleSynchronousResourceReloadListener {
-    public static Identifier TEXTURE_SHEARED = null;
+public class SheepSkinResource extends SimplePreparableReloadListener<Void> {
+    public static ResourceLocation TEXTURE_SHEARED = null;
 
-    private static final Identifier TEXTURE_SHEEP_SKIN = Identifier.of("textures/entity/sheep/sheep.png");
+    private static final ResourceLocation TEXTURE_SHEEP_SKIN = ResourceLocation.parse("textures/entity/sheep/sheep.png");
     /**
      * Specify the step to check texture resolution.<br>
      * The texture resolution is considered to be this multiple using {@link Math#ceil}.
@@ -23,46 +24,43 @@ public class SheepSkinResource implements SimpleSynchronousResourceReloadListene
     private static final int RESOLUTION_CHECK_STEP = 16;
 
     @Override
-    public Identifier getFabricId() {
-        return Identifier.of(Bedrockify.MOD_ID, "textures/entity/sheep_sheared");
+    protected Void prepare(ResourceManager resourceManager, ProfilerFiller profiler) {
+        return null;
     }
 
-    /**
-     * Reload event callback when the Resource has changed, client started, and so on.
-     */
     @Override
-    public void reload(ResourceManager manager) {
-        manager.getResource(TEXTURE_SHEEP_SKIN).ifPresentOrElse(resource -> {
-            try (InputStream stream = resource.getInputStream()) {
+    protected void apply(Void object, ResourceManager resourceManager, ProfilerFiller profiler) {
+        resourceManager.getResource(TEXTURE_SHEEP_SKIN).ifPresentOrElse(resource -> {
+            try (InputStream stream = resource.open()) {
                 final NativeImage nativeImage = NativeImage.read(stream);
                 final int[] resClamped = clampResolution(nativeImage);
 
                 // Vanilla texture: width = 64, height = 32
                 final float imageWidthMul = (float) (resClamped[0] / 64.);
                 final float imageHeightMul = (float) (resClamped[1] / 32.);
-                if (!MathHelper.approximatelyEquals(imageHeightMul, imageWidthMul)) {
+                if (!Mth.equal(imageHeightMul, imageWidthMul)) {
                     BedrockifyClient.LOGGER.warn("[{}] Illegal resolution detected on {}! BedrockIfy Sheep Colors may not work properly.", Bedrockify.class.getSimpleName(), TEXTURE_SHEEP_SKIN.getPath());
                 }
 
                 // Extract the White pixels without face.
                 for (int x = 0; x < nativeImage.getWidth(); x++) {
                     for (int y = 0; y < nativeImage.getHeight(); y++) {
-                        final int abgr = nativeImage.getColor(x, y);
+                        final int abgr = nativeImage.getPixelRGBA(x, y);
                         final double b = (abgr >> 16 & 0xFF) / 255.;
                         final double g = (abgr >> 8 & 0xFF) / 255.;
                         final double r = (abgr & 0xFF) / 255.;
                         final double[] hsv = rgb2hsv(r, g, b);
                         if (!isInFaceRegion(x / imageWidthMul, y / imageHeightMul) && isPixelMostlyWhite(hsv)) {
-                            nativeImage.setColor(x, y, abgr);
+                            nativeImage.setPixelRGBA(x, y, abgr);
                         } else {
-                            nativeImage.setColor(x, y, 0);
+                            nativeImage.setPixelRGBA(x, y, 0);
                         }
                     }
                 }
 
                 // Register the extracted texture.
-                final NativeImageBackedTexture texture = new NativeImageBackedTexture(nativeImage);
-                TEXTURE_SHEARED = MinecraftClient.getInstance().getTextureManager().registerDynamicTexture("sheep_sheared", texture);
+                final DynamicTexture texture = new DynamicTexture(nativeImage);
+                TEXTURE_SHEARED = Minecraft.getInstance().getTextureManager().register("sheep_sheared", texture);
             } catch (Throwable ex) {
                 BedrockifyClient.LOGGER.error("[%s] Unable to extract sheep texture.".formatted(Bedrockify.class.getSimpleName()), ex);
             }

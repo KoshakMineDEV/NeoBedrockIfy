@@ -2,9 +2,16 @@ package me.juancarloscp52.bedrockify.mixin.client.features.slotHighlight;
 
 import me.juancarloscp52.bedrockify.client.BedrockifyClient;
 import me.juancarloscp52.bedrockify.client.BedrockifyClientSettings;
-import net.minecraft.client.gui.DrawContext;
+import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screen.ingame.*;
-import net.minecraft.screen.slot.Slot;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.client.gui.screens.inventory.AbstractFurnaceScreen;
+import net.minecraft.client.gui.screens.inventory.CartographyTableScreen;
+import net.minecraft.client.gui.screens.inventory.CraftingScreen;
+import net.minecraft.client.gui.screens.inventory.LoomScreen;
+import net.minecraft.client.gui.screens.inventory.MerchantScreen;
+import net.minecraft.client.gui.screens.inventory.StonecutterScreen;
+import net.minecraft.world.inventory.Slot;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
@@ -13,7 +20,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-@Mixin(HandledScreen.class)
+@Mixin(AbstractContainerScreen.class)
 public abstract class HandledScreenMixin {
     @Unique
     private static final int LINE_RENDER_WIDTH = 1;
@@ -31,7 +38,7 @@ public abstract class HandledScreenMixin {
     abstract boolean isPointOverSlot(Slot slot, double pointX, double pointY);
 
     @Inject(method = "drawSlotHighlight", at = @At("HEAD"), cancellable = true)
-    private static void bedrockify$cancelVanillaHighlight(DrawContext context, int x, int y, int z, CallbackInfo ci) {
+    private static void bedrockify$cancelVanillaHighlight(GuiGraphics context, int x, int y, int z, CallbackInfo ci) {
         BedrockifyClientSettings settings = BedrockifyClient.getInstance().settings;
         if (settings.isSlotHighlightEnabled()) {
             ci.cancel();
@@ -48,32 +55,32 @@ public abstract class HandledScreenMixin {
      * Draw the current slot in green.
      */
     @Inject(method = "render", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/screen/ingame/HandledScreen;drawSlot(Lnet/minecraft/client/gui/DrawContext;Lnet/minecraft/screen/slot/Slot;)V"))
-    private void bedrockify$customHighlightColor(DrawContext drawContext, int mouseX, int mouseY, float delta, CallbackInfo ci) {
+    private void bedrockify$customHighlightColor(GuiGraphics drawContext, int mouseX, int mouseY, float delta, CallbackInfo ci) {
         BedrockifyClientSettings settings = BedrockifyClient.getInstance().settings;
         if (!settings.isSlotHighlightEnabled() || this.currentSlot == null) {
             return;
         }
-        if (!this.isPointOverSlot(currentSlot, mouseX, mouseY) || !currentSlot.isEnabled()) {
+        if (!this.isPointOverSlot(currentSlot, mouseX, mouseY) || !currentSlot.isActive()) {
             return;
         }
 
-        final HandledScreen<?> $this = HandledScreen.class.cast(this);
+        final AbstractContainerScreen<?> $this = AbstractContainerScreen.class.cast(this);
         final int highlight1 = settings.getHighLightColor1();
         final int highlight2 = settings.getHighLightColor2();
 
         final int expandStartX, expandStartY, expandEndX, expandEndY;
-        if (($this instanceof AbstractFurnaceScreen && currentSlot.id == 2) ||
-                ($this instanceof CraftingScreen && currentSlot.id == 0) ||
-                ($this instanceof StonecutterScreen && currentSlot.id == 1) ||
-                ($this instanceof CartographyTableScreen && currentSlot.id == 2)
+        if (($this instanceof AbstractFurnaceScreen && currentSlot.index == 2) ||
+                ($this instanceof CraftingScreen && currentSlot.index == 0) ||
+                ($this instanceof StonecutterScreen && currentSlot.index == 1) ||
+                ($this instanceof CartographyTableScreen && currentSlot.index == 2)
         ) {
             expandStartX = expandEndX = 4;
             expandStartY = expandEndY = 4;
-        } else if ($this instanceof LoomScreen && currentSlot.id == 3) {
+        } else if ($this instanceof LoomScreen && currentSlot.index == 3) {
             expandStartX = expandEndX = 4;
             expandStartY = 5;
             expandEndY = 3;
-        } else if ($this instanceof MerchantScreen && currentSlot.id == 2) {
+        } else if ($this instanceof MerchantScreen && currentSlot.index == 2) {
             expandStartX = expandEndX = 4;
             expandStartY = 3;
             expandEndY = 5;

@@ -7,21 +7,28 @@ import me.juancarloscp52.bedrockify.client.features.heldItemTooltips.tooltip.Con
 import me.juancarloscp52.bedrockify.client.features.heldItemTooltips.tooltip.EnchantmentTooltip;
 import me.juancarloscp52.bedrockify.client.features.heldItemTooltips.tooltip.PotionTooltip;
 import me.juancarloscp52.bedrockify.client.features.heldItemTooltips.tooltip.Tooltip;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.font.TextRenderer;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.network.ClientPlayerEntity;
-import net.minecraft.component.DataComponentTypes;
-import net.minecraft.enchantment.EnchantmentHelper;
-import net.minecraft.entity.LivingEntity;
+import net.minecraft.ChatFormatting;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.item.*;
-import net.minecraft.item.tooltip.TooltipType;
-import net.minecraft.screen.ScreenTexts;
-import net.minecraft.text.MutableText;
-import net.minecraft.text.Text;
-import net.minecraft.util.Formatting;
-import net.minecraft.util.math.MathHelper;
-
+import net.minecraft.network.chat.CommonComponents;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.PotionItem;
+import net.minecraft.world.item.TippedArrowItem;
+import net.minecraft.world.item.TooltipFlag;
+import net.minecraft.world.item.component.BundleContents;
+import net.minecraft.world.item.component.ItemContainerContents;
+import net.minecraft.world.item.enchantment.EnchantmentHelper;
+import net.minecraft.world.item.enchantment.ItemEnchantments;
 import java.util.List;
 import java.util.Objects;
 
@@ -29,18 +36,18 @@ public class HeldItemTooltips {
 
     private final int  tooltipSize = 6;
 
-    public int drawItemWithCustomTooltips(DrawContext drawContext, TextRenderer fontRenderer, Text text, float x, float y, int color, ItemStack currentStack) {
+    public int drawItemWithCustomTooltips(GuiGraphics drawContext, Font fontRenderer, Component text, float x, float y, int color, ItemStack currentStack) {
         final BedrockifyClientSettings settings = BedrockifyClient.getInstance().settings;
         final int screenBorder = settings.getScreenSafeArea();
         int tooltipOffset = 0;
 
         //Set tooltip position depending on hotbar displayed information
-        ClientPlayerEntity player = MinecraftClient.getInstance().player;
-        if(null ==player || null==MinecraftClient.getInstance().interactionManager)
+        LocalPlayer player = Minecraft.getInstance().player;
+        if(null ==player || null==Minecraft.getInstance().gameMode)
             return 0;
-        if(MinecraftClient.getInstance().interactionManager.hasStatusBars()){
+        if(Minecraft.getInstance().gameMode.canHurtPlayer()){
             y-=16;
-            if(player.getArmor()>0){
+            if(player.getArmorValue()>0){
                 y-=10;
             }
             if(player.getAbsorptionAmount()>0){
@@ -53,7 +60,7 @@ public class HeldItemTooltips {
         // Draw item tooltips if the option is enabled.
         if(settings.heldItemTooltips) {
             // Get the current held item tooltips and convert to Text.
-            final List<Text> tooltips = Lists.newArrayList();
+            final List<Component> tooltips = Lists.newArrayList();
             for (Tooltip tooltip : getTooltips(currentStack)) {
                 tooltips.add(tooltip.getTooltipText());
             }
@@ -65,7 +72,7 @@ public class HeldItemTooltips {
                 // Trim tooltips.
                 tooltips.subList(tooltipSize - 1, tooltips.size()).clear();
                 // Add the "and x more..." tooltip.
-                tooltips.add(Text.translatable("container.shulkerBox.more", xMore).formatted(Formatting.GRAY));
+                tooltips.add(Component.translatable("container.shulkerBox.more", xMore).withStyle(ChatFormatting.GRAY));
             }
 
             tooltipOffset = 12 * tooltips.size();
@@ -75,15 +82,15 @@ public class HeldItemTooltips {
 
 
             int i = tooltips.size() - 1;
-            for (Text elem : tooltips) {
+            for (Component elem : tooltips) {
                 // Render the tooltip.
-                renderTooltip(drawContext, fontRenderer, y - screenBorder - (12 * i), color, ((MutableText)elem).formatted(Formatting.GRAY));
+                renderTooltip(drawContext, fontRenderer, y - screenBorder - (12 * i), color, ((MutableComponent)elem).withStyle(ChatFormatting.GRAY));
                 --i;
             }
         }
 
         // Render the item name.
-        return drawContext.drawTextWithShadow(fontRenderer, text, (int)x, (int)(y - tooltipOffset - screenBorder), color);
+        return drawContext.drawString(fontRenderer, text, (int)x, (int)(y - tooltipOffset - screenBorder), color);
     }
 
     /**
@@ -95,24 +102,24 @@ public class HeldItemTooltips {
         final Item item = currentStack.getItem();
         final List<Tooltip> result = Lists.newArrayList();
         //If the item is a enchanted book, retrieve the enchantments.
-        if (item == Items.ENCHANTED_BOOK || currentStack.hasEnchantments()) {
-            var enchantmentsComponent = EnchantmentHelper.getEnchantments(currentStack);
-            enchantmentsComponent.getEnchantments().forEach(enchantment -> result.add(new EnchantmentTooltip(enchantment.value(), enchantmentsComponent.getLevel(enchantment))));
+        if (item == Items.ENCHANTED_BOOK || currentStack.isEnchanted()) {
+            var enchantmentsComponent = EnchantmentHelper.getEnchantmentsForCrafting(currentStack);
+            enchantmentsComponent.keySet().forEach(enchantment -> result.add(new EnchantmentTooltip(enchantment.value(), enchantmentsComponent.getLevel(enchantment))));
             //If the item has a potion effects, retrieve them.
         } else if (item instanceof PotionItem || item instanceof TippedArrowItem) {
-            List<Text> generated = Lists.newArrayList();
+            List<Component> generated = Lists.newArrayList();
             // Lingering Potion has its own multiplier of duration, and it is hardcoded.
-            item.appendTooltip(currentStack, Item.TooltipContext.DEFAULT, generated, TooltipType.BASIC);
+            item.appendHoverText(currentStack, Item.TooltipContext.EMPTY, generated, TooltipFlag.NORMAL);
             generateTooltipsForPotion(generated, result);
-        } else if(currentStack.getComponents().contains(DataComponentTypes.CONTAINER)){
-            var container = currentStack.getComponents().get(DataComponentTypes.CONTAINER);
+        } else if(currentStack.getComponents().has(DataComponents.CONTAINER)){
+            var container = currentStack.getComponents().get(DataComponents.CONTAINER);
             if(container != null){
                 generateTooltipsFromContainer(container.stream().toList(), result);
             }
-        } else if (currentStack.getComponents().contains(DataComponentTypes.BUNDLE_CONTENTS)){
-            var container = currentStack.getComponents().get(DataComponentTypes.BUNDLE_CONTENTS);
+        } else if (currentStack.getComponents().has(DataComponents.BUNDLE_CONTENTS)){
+            var container = currentStack.getComponents().get(DataComponents.BUNDLE_CONTENTS);
             if(container != null){
-                generateTooltipsFromContainer(container.stream().toList(), result);
+                generateTooltipsFromContainer(container.itemCopyStream().toList(), result);
             }
         }
         return result;
@@ -136,40 +143,40 @@ public class HeldItemTooltips {
     }
 
     /**
-     * Formats a generated tooltip list from the given {@link Text} list.
+     * Formats a generated tooltip list from the given {@link Component} list.
      *
      * @param texts tooltip list of an item.
      * @param instance Where the list of {@link Tooltip} is stored.
      */
-    private static void generateTooltipsForPotion(List<Text> texts, List<Tooltip> instance) {
+    private static void generateTooltipsForPotion(List<Component> texts, List<Tooltip> instance) {
         // Trim lines after "When Applied" string if present.
-        int startIndex = texts.indexOf(ScreenTexts.EMPTY);
+        int startIndex = texts.indexOf(CommonComponents.EMPTY);
         if (startIndex > 0) {
             texts.subList(startIndex, texts.size()).clear();
         }
         texts.forEach((current) -> instance.add(new PotionTooltip(current)));
     }
 
-    private void renderBackground(DrawContext drawContext, float y, int screenBorder, int tooltipOffset, int maxLength, int alpha) {
-        MinecraftClient client = MinecraftClient.getInstance();
-        int background = MathHelper.lerp(alpha / 255f, 0, MathHelper.ceil((255.0D * BedrockifyClient.getInstance().settings.heldItemTooltipBackground))) << 24;
-        drawContext.fill(MathHelper.ceil((client.getWindow().getScaledWidth()-maxLength)/2f-3),MathHelper.ceil(y - tooltipOffset -5- screenBorder), MathHelper.ceil((client.getWindow().getScaledWidth()+maxLength)/2f+1),MathHelper.ceil(y - tooltipOffset -4- screenBorder),background);
-        drawContext.fill(MathHelper.ceil((client.getWindow().getScaledWidth()-maxLength)/2f-3),MathHelper.ceil(y+12-screenBorder), MathHelper.ceil((client.getWindow().getScaledWidth()+maxLength)/2f+1),MathHelper.ceil(y+13-screenBorder),background);
-        drawContext.fill(MathHelper.ceil((client.getWindow().getScaledWidth()-maxLength)/2f-4), MathHelper.ceil(y - tooltipOffset -4- screenBorder),MathHelper.ceil((client.getWindow().getScaledWidth()+maxLength)/2f+2), MathHelper.ceil(y+12-screenBorder),background);
+    private void renderBackground(GuiGraphics drawContext, float y, int screenBorder, int tooltipOffset, int maxLength, int alpha) {
+        Minecraft client = Minecraft.getInstance();
+        int background = Mth.lerpInt(alpha / 255f, 0, Mth.ceil((255.0D * BedrockifyClient.getInstance().settings.heldItemTooltipBackground))) << 24;
+        drawContext.fill(Mth.ceil((client.getWindow().getGuiScaledWidth()-maxLength)/2f-3),Mth.ceil(y - tooltipOffset -5- screenBorder), Mth.ceil((client.getWindow().getGuiScaledWidth()+maxLength)/2f+1),Mth.ceil(y - tooltipOffset -4- screenBorder),background);
+        drawContext.fill(Mth.ceil((client.getWindow().getGuiScaledWidth()-maxLength)/2f-3),Mth.ceil(y+12-screenBorder), Mth.ceil((client.getWindow().getGuiScaledWidth()+maxLength)/2f+1),Mth.ceil(y+13-screenBorder),background);
+        drawContext.fill(Mth.ceil((client.getWindow().getGuiScaledWidth()-maxLength)/2f-4), Mth.ceil(y - tooltipOffset -4- screenBorder),Mth.ceil((client.getWindow().getGuiScaledWidth()+maxLength)/2f+2), Mth.ceil(y+12-screenBorder),background);
     }
 
     /**
      * Renders an item tooltip with the given text and height in screen.
      */
-    private void renderTooltip(DrawContext drawContext, TextRenderer fontRenderer, float y, int color, Text text) {
-        int enchantX = (MinecraftClient.getInstance().getWindow().getScaledWidth() - fontRenderer.getWidth(text)) / 2;
-        drawContext.drawTextWithShadow(fontRenderer, text, enchantX, (int)y, color);
+    private void renderTooltip(GuiGraphics drawContext, Font fontRenderer, float y, int color, Component text) {
+        int enchantX = (Minecraft.getInstance().getWindow().getGuiScaledWidth() - fontRenderer.width(text)) / 2;
+        drawContext.drawString(fontRenderer, text, enchantX, (int)y, color);
     }
 
-    private int getMaxTooltipLength(List<Text> tooltips, TextRenderer textRenderer, ItemStack itemStack){
-        int maxLength=textRenderer.getWidth(itemStack.getName());
-        for(Text elem : tooltips){
-            int tipLength = textRenderer.getWidth(elem);
+    private int getMaxTooltipLength(List<Component> tooltips, Font textRenderer, ItemStack itemStack){
+        int maxLength=textRenderer.width(itemStack.getHoverName());
+        for(Component elem : tooltips){
+            int tipLength = textRenderer.width(elem);
             if(maxLength<tipLength)
                 maxLength=tipLength;
         }

@@ -1,13 +1,13 @@
 package me.juancarloscp52.bedrockify.mixin.client.features.bedrockShading.lightBlock;
 
+import com.mojang.blaze3d.vertex.VertexConsumer;
 import me.juancarloscp52.bedrockify.client.BedrockifyClient;
-import net.minecraft.block.BlockState;
-import net.minecraft.client.render.VertexConsumer;
-import net.minecraft.client.render.block.FluidRenderer;
-import net.minecraft.fluid.FluidState;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Direction;
-import net.minecraft.world.BlockRenderView;
+import net.minecraft.client.renderer.block.LiquidBlockRenderer;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.world.level.BlockAndTintGetter;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.material.FluidState;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -16,19 +16,19 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 /**
  * @author Shaddatic
  */
-@Mixin(FluidRenderer.class)
+@Mixin(LiquidBlockRenderer.class)
 public class FluidRendererMixin {
     private boolean isLuminous;
 
-    @Inject(method = "render", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/BlockRenderView;getBrightness(Lnet/minecraft/util/math/Direction;Z)F", ordinal = 0))
-    private void getFluidType(BlockRenderView world, BlockPos pos, VertexConsumer vertexConsumer, BlockState blockState, FluidState fluidState, CallbackInfo ci) {
-        this.isLuminous = 0 < world.getLuminance(pos); //state.isIn(FluidTags.LAVA);
+    @Inject(method = "tesselate", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/BlockAndTintGetter;getShade(Lnet/minecraft/core/Direction;Z)F", ordinal = 0))
+    private void getFluidType(BlockAndTintGetter world, BlockPos pos, VertexConsumer vertexConsumer, BlockState blockState, FluidState fluidState, CallbackInfo ci) {
+        this.isLuminous = 0 < world.getLightEmission(pos); //state.isIn(FluidTags.LAVA);
     }
 
-    @Redirect(method = "render", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/BlockRenderView;getBrightness(Lnet/minecraft/util/math/Direction;Z)F"))
-    private float getLavaShade(BlockRenderView blockRenderView, Direction direction, boolean shaded) {
+    @Redirect(method = "tesselate", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/BlockAndTintGetter;getShade(Lnet/minecraft/core/Direction;Z)F"))
+    private float getLavaShade(BlockAndTintGetter blockRenderView, Direction direction, boolean shaded) {
         if(!BedrockifyClient.getInstance().settings.bedrockShading)
-            return blockRenderView.getBrightness(direction,shaded);
+            return blockRenderView.getShade(direction,shaded);
 
         return BedrockifyClient.getInstance().bedrockBlockShading.getLiquidShade(direction,isLuminous);
     }
